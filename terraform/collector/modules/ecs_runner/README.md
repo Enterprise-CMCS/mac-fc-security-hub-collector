@@ -59,19 +59,23 @@ module "security_hub_collector_runner" {
 | team_config | Configuration for team-to-account mapping |
 
 `team_config` must contain exactly one of these keys:
-- `base64_team_map`: String containing team mapping configuration
-- `teams_api`: Object containing Teams API configuration settings
+
+* `base64_team_map`: String containing team mapping configuration
+* `teams_api`: Object containing Teams API configuration settings
 
 ## Configuration Options
 
 ### Team Map Configuration
+
 When using `base64_team_map`, provide a base64 encoded JSON string containing team to account mappings. The JSON is decoded in the container for use with the security hub collector tool.
 
 ### Teams API Configuration
+
 When using `teams_api`, provide an object with the following required fields:
-- `base_url`: Base URL of the Teams API
-- `api_key_param`: Name of SSM parameter containing the Teams API key
-- `collector_role_path`: Path of the IAM role that allows the Collector to access Security Hub
+
+* `base_url`: Base URL of the Teams API
+* `api_key_param`: Name of SSM parameter containing the Teams API key
+* `collector_role_path`: Path of the IAM role that allows the Collector to access Security Hub
 
 ## Optional Parameters
 
@@ -85,7 +89,7 @@ When using `teams_api`, provide an object with the following required fields:
 | permissions_boundary | "" | ARN of the permissions boundary policy |
 | ecs_cpu | 256 | CPU units allocated to the ECS task |
 | ecs_memory | 1024 | Memory (MiB) allocated to the ECS task |
-| schedule_task_expression | "cron(30 9 * * ? *)" | Cron schedule for the task |
+| schedule_task_expression | `"cron(30 9 * * ? *)"` | Cron schedule for the task |
 | scheduled_task_state | "ENABLED" | State of the scheduled task |
 
 ## Outputs
