@@ -119,7 +119,7 @@ resource "aws_s3_bucket_policy" "security_hub_collector_bucket_policy" {
       {
         Sid       = "write-only"
         Effect    = "Allow"
-        Principal = { AWS : [module.security_hub_collector_runner.task_execution_role_arn] }
+        Principal = { AWS : [aws_iam_role.task_execution_role.arn] }
         Action    = ["s3:PutObject"]
         Resource = [
           aws_s3_bucket.security_hub_collector.arn,
@@ -155,35 +155,6 @@ resource "aws_ecs_cluster" "security_hub_collector_runner" {
   name = "security-hub-collector"
 }
 
-########## Use the securityhub collector runner module ##########
-module "security_hub_collector_runner" {
-  source                    = "./modules/ecs_runner"
-  app_name                  = "security-hub"
-  environment               = "dev"
-  task_name                 = "scheduled-collector"
-  repo_arn                  = "arn:aws:ecr:us-east-1:037370603820:repository/security-hub-collector"
-  repo_url                  = "037370603820.dkr.ecr.us-east-1.amazonaws.com/security-hub-collector"
-  repo_tag                  = var.repo_tag
-  ecs_vpc_id                = var.ecs_vpc_id
-  ecs_subnet_ids            = var.ecs_subnet_ids
-  schedule_task_expression  = var.schedule_task_expression
-  logs_cloudwatch_group_arn = aws_cloudwatch_log_group.aws-scanner-inspec.arn
-  ecs_cluster_arn           = aws_ecs_cluster.security_hub_collector_runner.arn
-  s3_results_bucket         = var.security_hub_collector_results_bucket_name
-  assign_public_ip          = var.assign_public_ip
-  role_path                 = "/delegatedadmin/developer/"
-  permissions_boundary      = "arn:aws:iam::037370603820:policy/cms-cloud-admin/developer-boundary-policy"
-  scheduled_task_state      = "ENABLED" #Set to DISABLED to stop scheduled execution
-
-  team_config = {
-    teams_api : {
-      base_url : "https://vshjmodi2c.execute-api.us-east-1.amazonaws.com/teams-api-prod",
-      api_key_param : aws_ssm_parameter.teams_api_key.name,
-      collector_role_path : "delegatedadmin/developer/ct-cmcs-mac-fc-cost-usage-role"
-    }
-  }
-}
-
 resource "aws_ssm_parameter" "teams_api_key" {
   name  = "security-hub-dev-teams-api-key" # must match `{app_name}-{environment}*` per task execution role policy
   type  = "SecureString"
@@ -201,7 +172,7 @@ resource "aws_security_group_rule" "allow_security_hub_collector_to_execute_api"
   to_port                  = 443
   protocol                 = "tcp"
   security_group_id        = var.execute_api_vpc_endpoint_security_group_id
-  source_security_group_id = module.security_hub_collector_runner.task_security_group_id
+  source_security_group_id = aws_security_group.ecs_sg.id
 }
 
 resource "aws_sns_topic" "alarm" {
@@ -252,6 +223,6 @@ data "aws_iam_policy_document" "alarm_topic" {
 module "ecs_task_failure_alert" {
   source = "github.com/Enterprise-CMCS/mac-fc-shared//lib/terraform/ecs_task_failure_alert?ref=55d76e0"
 
-  task_definition_arn_prefix = module.security_hub_collector_runner.task_definition_arn_without_revision
+  task_definition_arn_prefix = aws_ecs_task_definition.scheduled_task_def.arn_without_revision
   sns_topic_arn              = aws_sns_topic.alarm.arn
 }

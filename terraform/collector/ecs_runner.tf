@@ -1,6 +1,20 @@
 locals {
-  awslogs_group    = split(":", var.logs_cloudwatch_group_arn)[6]
-  decoded_team_map = var.team_config.base64_team_map != null ? jsondecode(base64decode(var.team_config.base64_team_map)) : null
+  app_name             = "security-hub"
+  environment          = "dev"
+  task_name            = "scheduled-collector"
+  repo_arn             = "arn:aws:ecr:us-east-1:037370603820:repository/security-hub-collector"
+  repo_url             = "037370603820.dkr.ecr.us-east-1.amazonaws.com/security-hub-collector"
+  role_path            = "/delegatedadmin/developer/"
+  permissions_boundary = "arn:aws:iam::037370603820:policy/cms-cloud-admin/developer-boundary-policy"
+  ecs_cpu              = 256
+  ecs_memory           = 1024
+  awslogs_group        = split(":", aws_cloudwatch_log_group.aws-scanner-inspec.arn)[6]
+
+  teams_api = {
+    base_url            = "https://vshjmodi2c.execute-api.us-east-1.amazonaws.com/teams-api-prod"
+    api_key_param       = aws_ssm_parameter.teams_api_key.name
+    collector_role_path = "delegatedadmin/developer/ct-cmcs-mac-fc-cost-usage-role"
+  }
 }
 
 data "aws_caller_identity" "current" {}
@@ -84,13 +98,13 @@ data "aws_iam_policy_document" "events_assume_role_policy" {
 # SG - ECS
 
 resource "aws_security_group" "ecs_sg" {
-  name        = "ecs-${var.app_name}-${var.environment}"
-  description = "${var.app_name}-${var.environment} container security group"
+  name        = "ecs-${local.app_name}-${local.environment}"
+  description = "${local.app_name}-${local.environment} container security group"
   vpc_id      = var.ecs_vpc_id
 
   tags = {
-    Name        = "ecs-${var.app_name}-${var.environment}"
-    Environment = var.environment
+    Name        = "ecs-${local.app_name}-${local.environment}"
+    Environment = local.environment
     Automation  = "Terraform"
   }
 }
@@ -123,11 +137,11 @@ data "aws_iam_policy_document" "cloudwatch_target_role_policy_doc" {
 }
 
 resource "aws_iam_role" "cloudwatch_target_role" {
-  name                 = "cw-target-role-${var.app_name}-${var.environment}-${var.task_name}"
+  name                 = "cw-target-role-${local.app_name}-${local.environment}-${local.task_name}"
   description          = "Role allowing CloudWatch Events to run the task"
   assume_role_policy   = data.aws_iam_policy_document.events_assume_role_policy.json
-  path                 = var.role_path
-  permissions_boundary = var.permissions_boundary
+  path                 = local.role_path
+  permissions_boundary = local.permissions_boundary
 }
 
 resource "aws_iam_role_policy" "cloudwatch_target_role_policy" {
@@ -138,11 +152,11 @@ resource "aws_iam_role_policy" "cloudwatch_target_role_policy" {
 
 # Task role
 resource "aws_iam_role" "task_role" {
-  name                 = "ecs-task-role-${var.app_name}-${var.environment}-${var.task_name}"
+  name                 = "ecs-task-role-${local.app_name}-${local.environment}-${local.task_name}"
   description          = "Role allowing container definition to execute"
   assume_role_policy   = data.aws_iam_policy_document.ecs_assume_role_policy.json
-  path                 = var.role_path
-  permissions_boundary = var.permissions_boundary
+  path                 = local.role_path
+  permissions_boundary = local.permissions_boundary
 }
 
 resource "aws_iam_role_policy_attachment" "read_only_everything" {
@@ -152,18 +166,14 @@ resource "aws_iam_role_policy_attachment" "read_only_everything" {
 
 data "aws_iam_policy_document" "assume_role" {
   statement {
-    actions = ["sts:AssumeRole"]
-    # If a team map is provided, add a resource entry for each role ARN in the map.
-    # Otherwise, if a Teams API configuration is provided, add a single entry for a role ARN constructed from the provided role path
-    resources = local.decoded_team_map != null ? (
-      flatten([for group in local.decoded_team_map.teams : [for account in group.accounts : account.roleArn]])
-    ) : [(var.team_config.teams_api != null && var.team_config.teams_api.collector_role_path != null) ? "arn:aws:iam::*:role/${var.team_config.teams_api.collector_role_path}" : ""]
+    actions   = ["sts:AssumeRole"]
+    resources = ["arn:aws:iam::*:role/${local.teams_api.collector_role_path}"]
   }
 }
 
 resource "aws_iam_policy" "assume_role" {
-  name   = "assume-role-${var.app_name}-${var.environment}-${var.task_name}"
-  path   = var.role_path
+  name   = "assume-role-${local.app_name}-${local.environment}-${local.task_name}"
+  path   = local.role_path
   policy = data.aws_iam_policy_document.assume_role.json
 }
 
@@ -173,8 +183,8 @@ resource "aws_iam_role_policy_attachment" "assume_role" {
 }
 
 resource "aws_iam_policy" "s3" {
-  name   = "s3-${var.app_name}-${var.environment}-${var.task_name}"
-  path   = var.role_path
+  name   = "s3-${local.app_name}-${local.environment}-${local.task_name}"
+  path   = local.role_path
   policy = data.aws_iam_policy_document.s3.json
 }
 
@@ -183,8 +193,8 @@ data "aws_iam_policy_document" "s3" {
     sid    = "CollectorResultsS3Access"
     effect = "Allow"
     resources = [
-      "arn:aws:s3:::${var.s3_results_bucket}",
-      "arn:aws:s3:::${var.s3_results_bucket}/*"
+      "arn:aws:s3:::${var.security_hub_collector_results_bucket_name}",
+      "arn:aws:s3:::${var.security_hub_collector_results_bucket_name}/*"
     ]
     actions = [
       "s3:GetBucketLocation",
@@ -200,11 +210,11 @@ resource "aws_iam_role_policy_attachment" "task_s3" {
 
 # Task execution role
 resource "aws_iam_role" "task_execution_role" {
-  name                 = "ecs-task-exec-role-${var.app_name}-${var.environment}-${var.task_name}"
+  name                 = "ecs-task-exec-role-${local.app_name}-${local.environment}-${local.task_name}"
   description          = "Role allowing ECS tasks to execute"
   assume_role_policy   = data.aws_iam_policy_document.ecs_assume_role_policy.json
-  path                 = var.role_path
-  permissions_boundary = var.permissions_boundary
+  path                 = local.role_path
+  permissions_boundary = local.permissions_boundary
 }
 
 resource "aws_iam_role_policy" "task_execution_role_policy" {
@@ -220,7 +230,7 @@ data "aws_iam_policy_document" "task_execution_role_policy_doc" {
       "logs:PutLogEvents",
     ]
 
-    resources = ["${var.logs_cloudwatch_group_arn}:*"]
+    resources = ["${aws_cloudwatch_log_group.aws-scanner-inspec.arn}:*"]
   }
 
   statement {
@@ -238,7 +248,7 @@ data "aws_iam_policy_document" "task_execution_role_policy_doc" {
       "ecr:BatchGetImage",
     ]
 
-    resources = [var.repo_arn]
+    resources = [local.repo_arn]
   }
 
   statement {
@@ -246,7 +256,7 @@ data "aws_iam_policy_document" "task_execution_role_policy_doc" {
       "secretsmanager:GetSecretValue",
     ]
     resources = [
-      "arn:${data.aws_partition.current.partition}:secretsmanager:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:secret:/${var.app_name}-${var.environment}*",
+      "arn:${data.aws_partition.current.partition}:secretsmanager:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:secret:/${local.app_name}-${local.environment}*",
     ]
   }
 
@@ -256,7 +266,7 @@ data "aws_iam_policy_document" "task_execution_role_policy_doc" {
     ]
 
     resources = [
-      "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:parameter/${var.app_name}-${var.environment}*",
+      "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:parameter/${local.app_name}-${local.environment}*",
     ]
   }
 }
@@ -266,15 +276,15 @@ data "aws_iam_policy_document" "task_execution_role_policy_doc" {
 #
 
 resource "aws_cloudwatch_event_rule" "run_command" {
-  name                = "${var.task_name}-${var.environment}"
-  description         = "Scheduled task for ${var.task_name} in ${var.environment}"
+  name                = "${local.task_name}-${local.environment}"
+  description         = "Scheduled task for ${local.task_name} in ${local.environment}"
   schedule_expression = var.schedule_task_expression
-  state               = var.scheduled_task_state
+  state               = "ENABLED" #Set to DISABLED to stop scheduled execution
 }
 
 resource "aws_cloudwatch_event_target" "ecs_scheduled_task" {
-  target_id = "run-scheduled-task-${var.task_name}-${var.environment}"
-  arn       = var.ecs_cluster_arn
+  target_id = "run-scheduled-task-${local.task_name}-${local.environment}"
+  arn       = aws_ecs_cluster.security_hub_collector_runner.arn
   rule      = aws_cloudwatch_event_rule.run_command.name
   role_arn  = aws_iam_role.cloudwatch_target_role.arn
 
@@ -296,32 +306,32 @@ resource "aws_cloudwatch_event_target" "ecs_scheduled_task" {
 # ECS task details
 
 resource "aws_ecs_task_definition" "scheduled_task_def" {
-  family        = "${var.app_name}-${var.environment}-${var.task_name}"
+  family        = "${local.app_name}-${local.environment}-${local.task_name}"
   network_mode  = "awsvpc"
   task_role_arn = aws_iam_role.task_role.arn
 
   requires_compatibilities = ["FARGATE"]
-  cpu                      = var.ecs_cpu
-  memory                   = var.ecs_memory
+  cpu                      = local.ecs_cpu
+  memory                   = local.ecs_memory
   execution_role_arn       = aws_iam_role.task_execution_role.arn
 
   container_definitions = templatefile("${path.module}/container-definitions.tpl",
     {
-      app_name            = var.app_name,
-      environment         = var.environment,
-      task_name           = var.task_name,
-      repo_url            = var.repo_url,
+      app_name            = local.app_name,
+      environment         = local.environment,
+      task_name           = local.task_name,
+      repo_url            = local.repo_url,
       repo_tag            = var.repo_tag,
-      s3_results_bucket   = var.s3_results_bucket,
-      s3_key              = var.s3_key,
-      base64_team_map     = var.team_config.base64_team_map != null ? var.team_config.base64_team_map : "",
-      teams_api_base_url  = var.team_config.teams_api != null ? var.team_config.teams_api.base_url : "",
-      teams_api_key_param = var.team_config.teams_api != null ? var.team_config.teams_api.api_key_param : "",
-      collector_role_path = var.team_config.teams_api != null ? var.team_config.teams_api.collector_role_path : "",
+      s3_results_bucket   = var.security_hub_collector_results_bucket_name,
+      s3_key              = "",
+      base64_team_map     = "",
+      teams_api_base_url  = local.teams_api.base_url,
+      teams_api_key_param = local.teams_api.api_key_param,
+      collector_role_path = local.teams_api.collector_role_path,
       awslogs_group       = local.awslogs_group,
       awslogs_region      = data.aws_region.current.name,
-      cpu                 = var.ecs_cpu,
-      memory              = var.ecs_memory
+      cpu                 = local.ecs_cpu,
+      memory              = local.ecs_memory
     }
   )
 }
