@@ -23,8 +23,6 @@ data "aws_iam_policy_document" "ecs_assume_role_policy" {
       type        = "Service"
       identifiers = ["ecs-tasks.amazonaws.com"]
     }
-
-    effect = "Allow"
   }
 }
 
@@ -36,8 +34,6 @@ data "aws_iam_policy_document" "events_assume_role_policy" {
       type        = "Service"
       identifiers = ["events.amazonaws.com"]
     }
-
-    effect = "Allow"
   }
 }
 
@@ -136,8 +132,7 @@ resource "aws_iam_policy" "s3" {
 
 data "aws_iam_policy_document" "s3" {
   statement {
-    sid    = "CollectorResultsS3Access"
-    effect = "Allow"
+    sid = "CollectorResultsS3Access"
     resources = [
       "arn:aws:s3:::${var.security_hub_collector_results_bucket_name}",
       "arn:aws:s3:::${var.security_hub_collector_results_bucket_name}/*"
