@@ -2,11 +2,8 @@ locals {
   app_name             = "security-hub"
   environment          = "dev"
   task_name            = "scheduled-collector"
-  repo_arn             = "arn:aws:ecr:us-east-1:037370603820:repository/security-hub-collector"
   role_path            = "/delegatedadmin/developer/"
   permissions_boundary = "arn:aws:iam::037370603820:policy/cms-cloud-admin/developer-boundary-policy"
-  ecs_cpu              = 256
-  ecs_memory           = 1024
   collector_role_path  = "delegatedadmin/developer/ct-cmcs-mac-fc-cost-usage-role"
 }
 
@@ -197,7 +194,7 @@ data "aws_iam_policy_document" "task_execution_role_policy_doc" {
       "ecr:BatchGetImage",
     ]
 
-    resources = [local.repo_arn]
+    resources = ["arn:aws:ecr:us-east-1:037370603820:repository/security-hub-collector"]
   }
 
   statement {
@@ -260,15 +257,15 @@ resource "aws_ecs_task_definition" "scheduled_task_def" {
   task_role_arn = aws_iam_role.task_role.arn
 
   requires_compatibilities = ["FARGATE"]
-  cpu                      = local.ecs_cpu
-  memory                   = local.ecs_memory
+  cpu                      = 256
+  memory                   = 1024
   execution_role_arn       = aws_iam_role.task_execution_role.arn
 
   container_definitions = jsonencode([{
     name   = "${local.app_name}-${local.environment}-${local.task_name}"
     image  = "037370603820.dkr.ecr.us-east-1.amazonaws.com/security-hub-collector:${var.repo_tag}"
-    cpu    = local.ecs_cpu
-    memory = local.ecs_memory
+    cpu    = 256
+    memory = 1024
     environment = [
       {
         name  = "S3_BUCKET"
