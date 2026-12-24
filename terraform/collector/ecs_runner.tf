@@ -5,11 +5,7 @@ locals {
   collector_role_path = "delegatedadmin/developer/ct-cmcs-mac-fc-cost-usage-role"
 }
 
-data "aws_caller_identity" "current" {}
-
 # Assume Role policies
-
-data "aws_partition" "current" {}
 
 data "aws_region" "current" {}
 
@@ -204,13 +200,8 @@ data "aws_iam_policy_document" "task_execution" {
   }
 
   statement {
-    actions = [
-      "ssm:GetParameters",
-    ]
-
-    resources = [
-      "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:parameter/${local.app_name}-${local.environment}*",
-    ]
+    actions   = ["ssm:GetParameters"]
+    resources = [aws_ssm_parameter.teams_api_key.arn]
   }
 }
 

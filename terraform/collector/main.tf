@@ -158,7 +158,7 @@ resource "aws_ecs_cluster" "security_hub_collector_runner" {
 }
 
 resource "aws_ssm_parameter" "teams_api_key" {
-  name  = "security-hub-dev-teams-api-key" # must match `{app_name}-{environment}*` per task execution role policy
+  name  = "security-hub-dev-teams-api-key"
   type  = "SecureString"
   value = "replace with real value"
 
