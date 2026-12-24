@@ -5,8 +5,6 @@ locals {
   collector_role_path = "delegatedadmin/developer/ct-cmcs-mac-fc-cost-usage-role"
 }
 
-# Assume Role policies
-
 data "aws_region" "current" {}
 
 data "aws_iam_policy_document" "task_trust" {
@@ -226,7 +224,6 @@ resource "aws_cloudwatch_event_target" "ecs_scheduled_task" {
     launch_type = "FARGATE"
     task_count  = 1
 
-    # Use latest active revision
     task_definition_arn = aws_ecs_task_definition.task.arn
 
     network_configuration {
@@ -286,7 +283,7 @@ resource "aws_ecs_task_definition" "task" {
       logDriver = "awslogs"
       options = {
         awslogs-group         = aws_cloudwatch_log_group.aws-scanner-inspec.name
-        awslogs-region        = data.aws_region.current.name
+        awslogs-region        = data.aws_region.current.region
         awslogs-stream-prefix = local.app_name
       }
     }
