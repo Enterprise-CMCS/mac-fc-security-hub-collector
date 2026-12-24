@@ -121,7 +121,7 @@ resource "aws_s3_bucket_policy" "security_hub_collector_bucket_policy" {
       {
         Sid       = "write-only"
         Effect    = "Allow"
-        Principal = { AWS : [aws_iam_role.task_execution_role.arn] }
+        Principal = { AWS : [aws_iam_role.task_execution.arn] }
         Action    = ["s3:PutObject"]
         Resource = [
           aws_s3_bucket.security_hub_collector.arn,
@@ -174,7 +174,7 @@ resource "aws_security_group_rule" "allow_security_hub_collector_to_execute_api"
   to_port                  = 443
   protocol                 = "tcp"
   security_group_id        = var.execute_api_vpc_endpoint_security_group_id
-  source_security_group_id = aws_security_group.ecs_sg.id
+  source_security_group_id = aws_security_group.task.id
 }
 
 resource "aws_sns_topic" "alarm" {
@@ -225,6 +225,6 @@ data "aws_iam_policy_document" "alarm_topic" {
 module "ecs_task_failure_alert" {
   source = "github.com/Enterprise-CMCS/mac-fc-shared//lib/terraform/ecs_task_failure_alert?ref=55d76e0"
 
-  task_definition_arn_prefix = aws_ecs_task_definition.scheduled_task_def.arn_without_revision
+  task_definition_arn_prefix = aws_ecs_task_definition.task.arn_without_revision
   sns_topic_arn              = aws_sns_topic.alarm.arn
 }

@@ -1,6 +1,6 @@
 moved {
   from = module.security_hub_collector_runner.aws_security_group.ecs_sg
-  to   = aws_security_group.ecs_sg
+  to   = aws_security_group.task
 }
 
 moved {
@@ -10,17 +10,17 @@ moved {
 
 moved {
   from = module.security_hub_collector_runner.aws_iam_role.cloudwatch_target_role
-  to   = aws_iam_role.cloudwatch_target_role
+  to   = aws_iam_role.schedule_target
 }
 
 moved {
   from = module.security_hub_collector_runner.aws_iam_role_policy.cloudwatch_target_role_policy
-  to   = aws_iam_role_policy.cloudwatch_target_role_policy
+  to   = aws_iam_role_policy.schedule_target
 }
 
 moved {
   from = module.security_hub_collector_runner.aws_iam_role.task_role
-  to   = aws_iam_role.task_role
+  to   = aws_iam_role.task
 }
 
 moved {
@@ -50,12 +50,12 @@ moved {
 
 moved {
   from = module.security_hub_collector_runner.aws_iam_role.task_execution_role
-  to   = aws_iam_role.task_execution_role
+  to   = aws_iam_role.task_execution
 }
 
 moved {
   from = module.security_hub_collector_runner.aws_iam_role_policy.task_execution_role_policy
-  to   = aws_iam_role_policy.task_execution_role_policy
+  to   = aws_iam_role_policy.task_execution
 }
 
 moved {
@@ -70,5 +70,5 @@ moved {
 
 moved {
   from = module.security_hub_collector_runner.aws_ecs_task_definition.scheduled_task_def
-  to   = aws_ecs_task_definition.scheduled_task_def
+  to   = aws_ecs_task_definition.task
 }

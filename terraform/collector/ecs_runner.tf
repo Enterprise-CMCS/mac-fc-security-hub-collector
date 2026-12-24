@@ -26,7 +26,7 @@ data "aws_iam_policy_document" "task_trust" {
   }
 }
 
-data "aws_iam_policy_document" "events_trust" {
+data "aws_iam_policy_document" "schedule_target_trust" {
   statement {
     actions = ["sts:AssumeRole"]
 
@@ -39,7 +39,7 @@ data "aws_iam_policy_document" "events_trust" {
 
 # SG - ECS
 
-resource "aws_security_group" "ecs_sg" {
+resource "aws_security_group" "task" {
   name        = "ecs-${local.app_name}-${local.environment}"
   description = "${local.app_name}-${local.environment} container security group"
   vpc_id      = var.ecs_vpc_id
@@ -53,7 +53,7 @@ resource "aws_security_group" "ecs_sg" {
 
 resource "aws_security_group_rule" "app_ecs_allow_outbound" {
   description       = "Allow all outbound"
-  security_group_id = aws_security_group.ecs_sg.id
+  security_group_id = aws_security_group.task.id
 
   type        = "egress"
   from_port   = 0
@@ -66,7 +66,7 @@ resource "aws_security_group_rule" "app_ecs_allow_outbound" {
 
 # Allows CloudWatch Rule to run ECS Task
 
-data "aws_iam_policy_document" "cloudwatch_target_role_policy_doc" {
+data "aws_iam_policy_document" "schedule_target" {
   statement {
     actions   = ["iam:PassRole"]
     resources = ["*"]
@@ -78,22 +78,22 @@ data "aws_iam_policy_document" "cloudwatch_target_role_policy_doc" {
   }
 }
 
-resource "aws_iam_role" "cloudwatch_target_role" {
+resource "aws_iam_role" "schedule_target" {
   name                 = "cw-target-role-${local.app_name}-${local.environment}-${local.task_name}"
   description          = "Role allowing CloudWatch Events to run the task"
-  assume_role_policy   = data.aws_iam_policy_document.events_trust.json
+  assume_role_policy   = data.aws_iam_policy_document.schedule_target_trust.json
   path                 = local.role_path
   permissions_boundary = local.permissions_boundary
 }
 
-resource "aws_iam_role_policy" "cloudwatch_target_role_policy" {
-  name   = "${aws_iam_role.cloudwatch_target_role.name}-policy"
-  role   = aws_iam_role.cloudwatch_target_role.name
-  policy = data.aws_iam_policy_document.cloudwatch_target_role_policy_doc.json
+resource "aws_iam_role_policy" "schedule_target" {
+  name   = "${aws_iam_role.schedule_target.name}-policy"
+  role   = aws_iam_role.schedule_target.name
+  policy = data.aws_iam_policy_document.schedule_target.json
 }
 
 # Task role
-resource "aws_iam_role" "task_role" {
+resource "aws_iam_role" "task" {
   name                 = "ecs-task-role-${local.app_name}-${local.environment}-${local.task_name}"
   description          = "Role allowing container definition to execute"
   assume_role_policy   = data.aws_iam_policy_document.task_trust.json
@@ -103,7 +103,7 @@ resource "aws_iam_role" "task_role" {
 
 resource "aws_iam_role_policy_attachment" "read_only_everything" {
   policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
-  role       = aws_iam_role.task_role.name
+  role       = aws_iam_role.task.name
 }
 
 data "aws_iam_policy_document" "assume_role" {
@@ -120,7 +120,7 @@ resource "aws_iam_policy" "assume_role" {
 }
 
 resource "aws_iam_role_policy_attachment" "assume_role" {
-  role       = aws_iam_role.task_role.name
+  role       = aws_iam_role.task.name
   policy_arn = aws_iam_policy.assume_role.arn
 }
 
@@ -145,12 +145,12 @@ data "aws_iam_policy_document" "s3" {
 }
 
 resource "aws_iam_role_policy_attachment" "task_s3" {
-  role       = aws_iam_role.task_role.name
+  role       = aws_iam_role.task.name
   policy_arn = aws_iam_policy.s3.arn
 }
 
 # Task execution role
-resource "aws_iam_role" "task_execution_role" {
+resource "aws_iam_role" "task_execution" {
   name                 = "ecs-task-exec-role-${local.app_name}-${local.environment}-${local.task_name}"
   description          = "Role allowing ECS tasks to execute"
   assume_role_policy   = data.aws_iam_policy_document.task_trust.json
@@ -158,13 +158,13 @@ resource "aws_iam_role" "task_execution_role" {
   permissions_boundary = local.permissions_boundary
 }
 
-resource "aws_iam_role_policy" "task_execution_role_policy" {
-  name   = "${aws_iam_role.task_execution_role.name}-policy"
-  role   = aws_iam_role.task_execution_role.name
-  policy = data.aws_iam_policy_document.task_execution_role_policy_doc.json
+resource "aws_iam_role_policy" "task_execution" {
+  name   = "${aws_iam_role.task_execution.name}-policy"
+  role   = aws_iam_role.task_execution.name
+  policy = data.aws_iam_policy_document.task_execution.json
 }
 
-data "aws_iam_policy_document" "task_execution_role_policy_doc" {
+data "aws_iam_policy_document" "task_execution" {
   statement {
     actions = [
       "logs:CreateLogStream",
@@ -227,18 +227,18 @@ resource "aws_cloudwatch_event_target" "ecs_scheduled_task" {
   target_id = "run-scheduled-task-${local.task_name}-${local.environment}"
   arn       = aws_ecs_cluster.security_hub_collector_runner.arn
   rule      = aws_cloudwatch_event_rule.run_command.name
-  role_arn  = aws_iam_role.cloudwatch_target_role.arn
+  role_arn  = aws_iam_role.schedule_target.arn
 
   ecs_target {
     launch_type = "FARGATE"
     task_count  = 1
 
     # Use latest active revision
-    task_definition_arn = aws_ecs_task_definition.scheduled_task_def.arn
+    task_definition_arn = aws_ecs_task_definition.task.arn
 
     network_configuration {
       subnets          = var.ecs_subnet_ids
-      security_groups  = [aws_security_group.ecs_sg.id]
+      security_groups  = [aws_security_group.task.id]
       assign_public_ip = var.assign_public_ip
     }
   }
@@ -246,15 +246,15 @@ resource "aws_cloudwatch_event_target" "ecs_scheduled_task" {
 
 # ECS task details
 
-resource "aws_ecs_task_definition" "scheduled_task_def" {
+resource "aws_ecs_task_definition" "task" {
   family        = "${local.app_name}-${local.environment}-${local.task_name}"
   network_mode  = "awsvpc"
-  task_role_arn = aws_iam_role.task_role.arn
+  task_role_arn = aws_iam_role.task.arn
 
   requires_compatibilities = ["FARGATE"]
   cpu                      = 256
   memory                   = 1024
-  execution_role_arn       = aws_iam_role.task_execution_role.arn
+  execution_role_arn       = aws_iam_role.task_execution.arn
 
   container_definitions = jsonencode([{
     name   = "${local.app_name}-${local.environment}-${local.task_name}"
