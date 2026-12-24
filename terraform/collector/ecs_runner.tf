@@ -15,7 +15,7 @@ data "aws_partition" "current" {}
 
 data "aws_region" "current" {}
 
-data "aws_iam_policy_document" "ecs_assume_role_policy" {
+data "aws_iam_policy_document" "task_trust" {
   statement {
     actions = ["sts:AssumeRole"]
 
@@ -26,7 +26,7 @@ data "aws_iam_policy_document" "ecs_assume_role_policy" {
   }
 }
 
-data "aws_iam_policy_document" "events_assume_role_policy" {
+data "aws_iam_policy_document" "events_trust" {
   statement {
     actions = ["sts:AssumeRole"]
 
@@ -81,7 +81,7 @@ data "aws_iam_policy_document" "cloudwatch_target_role_policy_doc" {
 resource "aws_iam_role" "cloudwatch_target_role" {
   name                 = "cw-target-role-${local.app_name}-${local.environment}-${local.task_name}"
   description          = "Role allowing CloudWatch Events to run the task"
-  assume_role_policy   = data.aws_iam_policy_document.events_assume_role_policy.json
+  assume_role_policy   = data.aws_iam_policy_document.events_trust.json
   path                 = local.role_path
   permissions_boundary = local.permissions_boundary
 }
@@ -96,7 +96,7 @@ resource "aws_iam_role_policy" "cloudwatch_target_role_policy" {
 resource "aws_iam_role" "task_role" {
   name                 = "ecs-task-role-${local.app_name}-${local.environment}-${local.task_name}"
   description          = "Role allowing container definition to execute"
-  assume_role_policy   = data.aws_iam_policy_document.ecs_assume_role_policy.json
+  assume_role_policy   = data.aws_iam_policy_document.task_trust.json
   path                 = local.role_path
   permissions_boundary = local.permissions_boundary
 }
@@ -153,7 +153,7 @@ resource "aws_iam_role_policy_attachment" "task_s3" {
 resource "aws_iam_role" "task_execution_role" {
   name                 = "ecs-task-exec-role-${local.app_name}-${local.environment}-${local.task_name}"
   description          = "Role allowing ECS tasks to execute"
-  assume_role_policy   = data.aws_iam_policy_document.ecs_assume_role_policy.json
+  assume_role_policy   = data.aws_iam_policy_document.task_trust.json
   path                 = local.role_path
   permissions_boundary = local.permissions_boundary
 }
