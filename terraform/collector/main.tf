@@ -66,7 +66,7 @@ resource "aws_iam_role_policy_attachment" "security_hub_read_only" {
 
 ########## Create s3 bucket for storing the collected findings ##########
 resource "aws_s3_bucket" "security_hub_collector" {
-  bucket = var.security_hub_collector_results_bucket_name
+  bucket = "securityhub-collector-results-037370603820s"
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "security_hub_collector" {
@@ -150,7 +150,7 @@ resource "aws_s3_bucket_policy" "security_hub_collector_bucket_policy" {
 
 ##########Create cloudwatch log group and ecs cluster ##########
 resource "aws_cloudwatch_log_group" "aws-scanner-inspec" {
-  name = var.aws_cloudwatch_log_group_name
+  name = "security_hub_collector"
 }
 
 resource "aws_ecs_cluster" "security_hub_collector_runner" {
@@ -173,7 +173,7 @@ resource "aws_security_group_rule" "allow_security_hub_collector_to_execute_api"
   from_port                = 443
   to_port                  = 443
   protocol                 = "tcp"
-  security_group_id        = var.execute_api_vpc_endpoint_security_group_id
+  security_group_id        = "sg-091693499ea7af4e2"
   source_security_group_id = aws_security_group.task.id
 }
 

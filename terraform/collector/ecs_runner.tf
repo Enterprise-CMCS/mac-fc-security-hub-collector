@@ -36,7 +36,7 @@ data "aws_iam_policy_document" "schedule_target_trust" {
 resource "aws_security_group" "task" {
   name        = "ecs-${local.app_name}-${local.environment}"
   description = "${local.app_name}-${local.environment} container security group"
-  vpc_id      = var.ecs_vpc_id
+  vpc_id      = "vpc-07f4de56f6970729d"
 
   tags = {
     Name        = "ecs-${local.app_name}-${local.environment}"
@@ -142,8 +142,8 @@ data "aws_iam_policy_document" "s3" {
   statement {
     sid = "CollectorResultsS3Access"
     resources = [
-      "arn:aws:s3:::${var.security_hub_collector_results_bucket_name}",
-      "arn:aws:s3:::${var.security_hub_collector_results_bucket_name}/*"
+      aws_s3_bucket.security_hub_collector.arn,
+      "${aws_s3_bucket.security_hub_collector.arn}/*"
     ]
     actions = [
       "s3:GetBucketLocation",
@@ -212,7 +212,7 @@ data "aws_iam_policy_document" "task_execution" {
 resource "aws_cloudwatch_event_rule" "run_command" {
   name                = "${local.task_name}-${local.environment}"
   description         = "Scheduled task for ${local.task_name} in ${local.environment}"
-  schedule_expression = var.schedule_task_expression
+  schedule_expression = "cron(35 * ? * * *)"
   state               = "ENABLED" #Set to DISABLED to stop scheduled execution
 }
 
@@ -230,9 +230,9 @@ resource "aws_cloudwatch_event_target" "ecs_scheduled_task" {
     task_definition_arn = aws_ecs_task_definition.task.arn
 
     network_configuration {
-      subnets          = var.ecs_subnet_ids
+      subnets          = ["subnet-06bbdc0b680091dd1", "subnet-02d08271e8ac413b0"]
       security_groups  = [aws_security_group.task.id]
-      assign_public_ip = var.assign_public_ip
+      assign_public_ip = true
     }
   }
 }
@@ -251,13 +251,13 @@ resource "aws_ecs_task_definition" "task" {
 
   container_definitions = jsonencode([{
     name   = "${local.app_name}-${local.environment}-${local.task_name}"
-    image  = "037370603820.dkr.ecr.us-east-1.amazonaws.com/security-hub-collector:${var.repo_tag}"
+    image  = "037370603820.dkr.ecr.us-east-1.amazonaws.com/security-hub-collector:8d8ff5b"
     cpu    = 256
     memory = 1024
     environment = [
       {
         name  = "S3_BUCKET"
-        value = var.security_hub_collector_results_bucket_name
+        value = aws_s3_bucket.security_hub_collector.bucket
       },
       {
         name  = "S3_KEY"
