@@ -3,18 +3,11 @@ locals {
   environment          = "dev"
   task_name            = "scheduled-collector"
   repo_arn             = "arn:aws:ecr:us-east-1:037370603820:repository/security-hub-collector"
-  repo_url             = "037370603820.dkr.ecr.us-east-1.amazonaws.com/security-hub-collector"
   role_path            = "/delegatedadmin/developer/"
   permissions_boundary = "arn:aws:iam::037370603820:policy/cms-cloud-admin/developer-boundary-policy"
   ecs_cpu              = 256
   ecs_memory           = 1024
-  awslogs_group        = split(":", aws_cloudwatch_log_group.aws-scanner-inspec.arn)[6]
-
-  teams_api = {
-    base_url            = "https://vshjmodi2c.execute-api.us-east-1.amazonaws.com/teams-api-prod"
-    api_key_param       = aws_ssm_parameter.teams_api_key.name
-    collector_role_path = "delegatedadmin/developer/ct-cmcs-mac-fc-cost-usage-role"
-  }
+  collector_role_path  = "delegatedadmin/developer/ct-cmcs-mac-fc-cost-usage-role"
 }
 
 data "aws_caller_identity" "current" {}
@@ -123,7 +116,7 @@ resource "aws_iam_role_policy_attachment" "read_only_everything" {
 data "aws_iam_policy_document" "assume_role" {
   statement {
     actions   = ["sts:AssumeRole"]
-    resources = ["arn:aws:iam::*:role/${local.teams_api.collector_role_path}"]
+    resources = ["arn:aws:iam::*:role/${local.collector_role_path}"]
   }
 }
 
@@ -271,23 +264,47 @@ resource "aws_ecs_task_definition" "scheduled_task_def" {
   memory                   = local.ecs_memory
   execution_role_arn       = aws_iam_role.task_execution_role.arn
 
-  container_definitions = templatefile("${path.module}/container-definitions.tpl",
-    {
-      app_name            = local.app_name,
-      environment         = local.environment,
-      task_name           = local.task_name,
-      repo_url            = local.repo_url,
-      repo_tag            = var.repo_tag,
-      s3_results_bucket   = var.security_hub_collector_results_bucket_name,
-      s3_key              = "",
-      base64_team_map     = "",
-      teams_api_base_url  = local.teams_api.base_url,
-      teams_api_key_param = local.teams_api.api_key_param,
-      collector_role_path = local.teams_api.collector_role_path,
-      awslogs_group       = local.awslogs_group,
-      awslogs_region      = data.aws_region.current.name,
-      cpu                 = local.ecs_cpu,
-      memory              = local.ecs_memory
+  container_definitions = jsonencode([{
+    name   = "${local.app_name}-${local.environment}-${local.task_name}"
+    image  = "037370603820.dkr.ecr.us-east-1.amazonaws.com/security-hub-collector:${var.repo_tag}"
+    cpu    = local.ecs_cpu
+    memory = local.ecs_memory
+    environment = [
+      {
+        name  = "S3_BUCKET"
+        value = var.security_hub_collector_results_bucket_name
+      },
+      {
+        name  = "S3_KEY"
+        value = ""
+      },
+      {
+        name  = "BASE64_TEAM_MAP"
+        value = ""
+      },
+      {
+        name  = "TEAMS_API_BASE_URL"
+        value = "https://vshjmodi2c.execute-api.us-east-1.amazonaws.com/teams-api-prod"
+      },
+      {
+        name  = "COLLECTOR_ROLE_PATH"
+        value = local.collector_role_path
+      }
+    ]
+    secrets = [
+      {
+        name      = "TEAMS_API_KEY"
+        valueFrom = aws_ssm_parameter.teams_api_key.name
+      }
+    ]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        awslogs-group         = aws_cloudwatch_log_group.aws-scanner-inspec.name
+        awslogs-region        = data.aws_region.current.name
+        awslogs-stream-prefix = local.app_name
+      }
     }
-  )
+    entryPoint = ["/bin/security-hub-collector"]
+  }])
 }
