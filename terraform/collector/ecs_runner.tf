@@ -68,13 +68,29 @@ resource "aws_security_group_rule" "app_ecs_allow_outbound" {
 
 data "aws_iam_policy_document" "schedule_target" {
   statement {
-    actions   = ["iam:PassRole"]
-    resources = ["*"]
+    actions = ["iam:PassRole"]
+    resources = [
+      aws_iam_role.task.arn,
+      aws_iam_role.task_execution.arn
+    ]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["ecs-tasks.amazonaws.com"]
+    }
   }
 
   statement {
-    actions   = ["ecs:RunTask"]
-    resources = ["*"]
+    actions = ["ecs:RunTask"]
+    resources = [
+      "${aws_ecs_task_definition.task.arn_without_revision}:*",
+      aws_ecs_task_definition.task.arn_without_revision,
+    ]
+    condition {
+      test     = "ArnLike"
+      variable = "ecs:cluster"
+      values   = [aws_ecs_cluster.security_hub_collector_runner.arn]
+    }
   }
 }
 
