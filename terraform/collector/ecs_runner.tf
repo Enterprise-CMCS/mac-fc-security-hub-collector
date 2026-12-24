@@ -1,10 +1,8 @@
 locals {
-  app_name             = "security-hub"
-  environment          = "dev"
-  task_name            = "scheduled-collector"
-  role_path            = "/delegatedadmin/developer/"
-  permissions_boundary = "arn:aws:iam::037370603820:policy/cms-cloud-admin/developer-boundary-policy"
-  collector_role_path  = "delegatedadmin/developer/ct-cmcs-mac-fc-cost-usage-role"
+  app_name            = "security-hub"
+  environment         = "dev"
+  task_name           = "scheduled-collector"
+  collector_role_path = "delegatedadmin/developer/ct-cmcs-mac-fc-cost-usage-role"
 }
 
 data "aws_caller_identity" "current" {}
@@ -95,11 +93,10 @@ data "aws_iam_policy_document" "schedule_target" {
 }
 
 resource "aws_iam_role" "schedule_target" {
-  name                 = "cw-target-role-${local.app_name}-${local.environment}-${local.task_name}"
-  description          = "Role allowing CloudWatch Events to run the task"
-  assume_role_policy   = data.aws_iam_policy_document.schedule_target_trust.json
-  path                 = local.role_path
-  permissions_boundary = local.permissions_boundary
+  name               = "cw-target-role-${local.app_name}-${local.environment}-${local.task_name}"
+  description        = "Role allowing CloudWatch Events to run the task"
+  assume_role_policy = data.aws_iam_policy_document.schedule_target_trust.json
+  path               = "/delegatedadmin/developer/"
 }
 
 resource "aws_iam_role_policy" "schedule_target" {
@@ -110,11 +107,10 @@ resource "aws_iam_role_policy" "schedule_target" {
 
 # Task role
 resource "aws_iam_role" "task" {
-  name                 = "ecs-task-role-${local.app_name}-${local.environment}-${local.task_name}"
-  description          = "Role allowing container definition to execute"
-  assume_role_policy   = data.aws_iam_policy_document.task_trust.json
-  path                 = local.role_path
-  permissions_boundary = local.permissions_boundary
+  name               = "ecs-task-role-${local.app_name}-${local.environment}-${local.task_name}"
+  description        = "Role allowing container definition to execute"
+  assume_role_policy = data.aws_iam_policy_document.task_trust.json
+  path               = "/delegatedadmin/developer/"
 }
 
 resource "aws_iam_role_policy_attachment" "read_only_everything" {
@@ -131,7 +127,7 @@ data "aws_iam_policy_document" "assume_role" {
 
 resource "aws_iam_policy" "assume_role" {
   name   = "assume-role-${local.app_name}-${local.environment}-${local.task_name}"
-  path   = local.role_path
+  path   = "/delegatedadmin/developer/"
   policy = data.aws_iam_policy_document.assume_role.json
 }
 
@@ -142,7 +138,7 @@ resource "aws_iam_role_policy_attachment" "assume_role" {
 
 resource "aws_iam_policy" "s3" {
   name   = "s3-${local.app_name}-${local.environment}-${local.task_name}"
-  path   = local.role_path
+  path   = "/delegatedadmin/developer/"
   policy = data.aws_iam_policy_document.s3.json
 }
 
@@ -167,11 +163,10 @@ resource "aws_iam_role_policy_attachment" "task_s3" {
 
 # Task execution role
 resource "aws_iam_role" "task_execution" {
-  name                 = "ecs-task-exec-role-${local.app_name}-${local.environment}-${local.task_name}"
-  description          = "Role allowing ECS tasks to execute"
-  assume_role_policy   = data.aws_iam_policy_document.task_trust.json
-  path                 = local.role_path
-  permissions_boundary = local.permissions_boundary
+  name               = "ecs-task-exec-role-${local.app_name}-${local.environment}-${local.task_name}"
+  description        = "Role allowing ECS tasks to execute"
+  assume_role_policy = data.aws_iam_policy_document.task_trust.json
+  path               = "/delegatedadmin/developer/"
 }
 
 resource "aws_iam_role_policy" "task_execution" {
