@@ -167,6 +167,16 @@ resource "aws_ssm_parameter" "teams_api_key" {
   }
 }
 
+resource "aws_ssm_parameter" "crowdstrike_falcon_options" {
+  name  = "security-hub-dev-falconctl-opts"
+  type  = "SecureString"
+  value = "replace with real value"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
 resource "aws_security_group_rule" "allow_security_hub_collector_to_execute_api" {
   description              = "HTTPS from Security Hub Collector"
   type                     = "ingress"
