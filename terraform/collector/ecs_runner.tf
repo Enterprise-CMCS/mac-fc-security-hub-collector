@@ -3,6 +3,9 @@ locals {
   environment         = "dev"
   task_name           = "scheduled-collector"
   collector_role_path = "delegatedadmin/developer/ct-cmcs-mac-fc-cost-usage-role"
+
+  crowdstrike_falcon_volume_name = "crowdstrike-falcon-volume"
+  crowdstrike_falcon_init_name   = "crowdstrike-falcon-init-container"
 }
 
 data "aws_region" "current" {}
@@ -194,12 +197,18 @@ data "aws_iam_policy_document" "task_execution" {
       "ecr:BatchGetImage",
     ]
 
-    resources = ["arn:aws:ecr:us-east-1:037370603820:repository/security-hub-collector"]
+    resources = [
+      "arn:aws:ecr:us-east-1:037370603820:repository/security-hub-collector",
+      "arn:aws:ecr:us-east-1:715164667333:repository/crowdstrike-falcon-container",
+    ]
   }
 
   statement {
-    actions   = ["ssm:GetParameters"]
-    resources = [aws_ssm_parameter.teams_api_key.arn]
+    actions = ["ssm:GetParameters"]
+    resources = [
+      aws_ssm_parameter.teams_api_key.arn,
+      aws_ssm_parameter.crowdstrike_falcon_options.arn,
+    ]
   }
 }
 
@@ -246,6 +255,10 @@ resource "aws_ecs_task_definition" "task" {
   memory                   = 1024
   execution_role_arn       = aws_iam_role.task_execution.arn
 
+  volume {
+    name = local.crowdstrike_falcon_volume_name
+  }
+
   container_definitions = jsonencode([{
     name   = "${local.app_name}-${local.environment}-${local.task_name}"
     image  = "037370603820.dkr.ecr.us-east-1.amazonaws.com/security-hub-collector:8d8ff5b"
@@ -271,12 +284,20 @@ resource "aws_ecs_task_definition" "task" {
       {
         name  = "COLLECTOR_ROLE_PATH"
         value = local.collector_role_path
+      },
+      {
+        name  = "FALCONCTL_OPT_TAGS"
+        value = "securityhubcollector,${local.environment},${aws_ecs_cluster.security_hub_collector_runner.name}"
       }
     ]
     secrets = [
       {
         name      = "TEAMS_API_KEY"
         valueFrom = aws_ssm_parameter.teams_api_key.name
+      },
+      {
+        name      = "FALCONCTL_OPTS"
+        valueFrom = aws_ssm_parameter.crowdstrike_falcon_options.name
       }
     ]
     logConfiguration = {
@@ -287,6 +308,52 @@ resource "aws_ecs_task_definition" "task" {
         awslogs-stream-prefix = local.app_name
       }
     }
-    entryPoint = ["/bin/security-hub-collector"]
+    entryPoint = [
+      "/tmp/CrowdStrike/rootfs/lib64/ld-linux-x86-64.so.2",
+      "--library-path",
+      "/tmp/CrowdStrike/rootfs/lib64",
+      "/tmp/CrowdStrike/rootfs/bin/bash",
+      "/tmp/CrowdStrike/rootfs/entrypoint-ecs.sh",
+      "/bin/security-hub-collector",
+    ]
+    dependsOn = [{
+      containerName = local.crowdstrike_falcon_init_name
+      condition     = "COMPLETE"
+    }]
+    mountPoints = [{
+      sourceVolume  = local.crowdstrike_falcon_volume_name
+      containerPath = "/tmp/CrowdStrike"
+      readOnly      = true
+    }]
+    linuxParameters = {
+      capabilities = {
+        add  = ["SYS_PTRACE"]
+        drop = []
+      }
+    }
+    }, {
+    name                   = local.crowdstrike_falcon_init_name
+    image                  = "715164667333.dkr.ecr.us-east-1.amazonaws.com/crowdstrike-falcon-container:8.13.0-8303"
+    essential              = false
+    user                   = "0:0"
+    readonlyRootFilesystem = true
+    entryPoint = [
+      "/bin/bash",
+      "-c",
+      "chmod u+rwx /tmp/CrowdStrike && mkdir -p /tmp/CrowdStrike/rootfs/lib && cp -r /bin /etc /lib64 /usr /entrypoint-ecs.sh /tmp/CrowdStrike/rootfs && chmod -R a=rX /tmp/CrowdStrike",
+    ]
+    mountPoints = [{
+      sourceVolume  = local.crowdstrike_falcon_volume_name
+      containerPath = "/tmp/CrowdStrike"
+      readOnly      = false
+    }]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        awslogs-group         = aws_cloudwatch_log_group.aws-scanner-inspec.name
+        awslogs-region        = data.aws_region.current.region
+        awslogs-stream-prefix = "crowdstrike"
+      }
+    }
   }])
 }
